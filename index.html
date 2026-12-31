@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#090909">
+<title>Rock Hitster</title>
+<script src="https://unpkg.com/html5-qrcode"></script>
+<style>
+:root{color-scheme:dark;--red:#d51f32;--bg:#090909;--muted:#999}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 50% 35%,#242020 0,#101010 34%,#080808 75%);color:#fff;font-family:Arial,Helvetica,sans-serif;min-height:100vh}
+main{width:min(100%,520px);min-height:100vh;margin:auto;padding:24px 22px calc(28px + env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center}
+header{width:100%;display:flex;justify-content:space-between;align-items:center;letter-spacing:2px;font-weight:900;font-size:19px}
+.status{font-size:10px;letter-spacing:1px;color:#ff6b78;border:1px solid #6f1c27;border-radius:20px;padding:7px 10px}
+.stage{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;gap:22px;padding:24px 0}
+.record{width:min(72vw,300px);aspect-ratio:1;border-radius:50%;position:relative;background:repeating-radial-gradient(circle,#111 0px,#111 2px,#292929 3px,#101010 5px);box-shadow:0 12px 45px #000,0 0 0 7px #171717,0 0 0 8px #333;animation:spin 3.2s linear infinite}
+.record:before{content:"";position:absolute;inset:30%;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ff6471,#b20f23 55%,#5a0711);border:5px solid #181818}
+.record:after{content:"";position:absolute;left:49%;top:49%;width:2%;height:2%;border-radius:50%;background:#ddd}
+@keyframes spin{to{transform:rotate(360deg)}}
+h1{font-size:22px;letter-spacing:2px;margin:0;text-align:center}
+.sub{font-size:11px;color:var(--muted);letter-spacing:2px;text-align:center}
+button{border:0;border-radius:13px;background:var(--red);color:white;font-size:15px;font-weight:800;letter-spacing:1px;padding:19px 18px;width:100%;box-shadow:0 7px 22px #8d1022aa;cursor:pointer}
+button:active{transform:scale(.985)}button.secondary{background:#242424;box-shadow:none;border:1px solid #444;font-size:12px;padding:13px}
+#reader{display:none;width:100%;max-width:390px;margin:12px auto;border-radius:14px;overflow:hidden}
+#message{font-size:12px;color:#bbb;text-align:center;min-height:18px;margin:10px 0}
+.bottom{width:100%;display:grid;gap:10px}
+.smallrow{display:flex;gap:10px}.smallrow button{flex:1}
+input[type=file]{display:none}
+.note{font-size:10px;line-height:1.5;color:#777;text-align:center;margin-top:12px}
+a{color:#ff8792}
+</style>
+</head>
+<body>
+<main>
+<header><span>ROCK HITSTER</span><span class="status" id="status">BEREIT</span></header>
+<section class="stage">
+<div class="record" aria-label="Drehende Schallplatte"></div>
+<h1>RATE DEN SONG!</h1>
+<div class="sub" id="hint">SCANNEN UND LOSLEGEN</div>
+<div id="reader"></div>
+<div id="message" aria-live="polite"></div>
+</section>
+<section class="bottom">
+<button id="scanBtn">⌗ &nbsp; NÄCHSTE KARTE SCANNEN</button>
+<div class="smallrow">
+<button class="secondary" id="stopBtn">WIEDERGABE STOPPEN</button>
+<button class="secondary" id="fileBtn">QR-LINK MANUELL ÖFFNEN</button>
+</div>
+<input id="fileInput" type="file" accept="image/*">
+<div class="note">Die App zeigt absichtlich weder Titel noch Interpret an. Für den Kamerazugriff die Seite über HTTPS öffnen. Spotify muss auf deinem Gerät angemeldet sein.</div>
+</section>
+</main>
+<script>
+let scanner=null, scanning=false, currentWindow=null;
+const statusEl=document.getElementById('status'), msg=document.getElementById('message'), hint=document.getElementById('hint');
+function setStatus(s){statusEl.textContent=s}
+function stopPrevious(){ if(currentWindow && !currentWindow.closed){try{currentWindow.close()}catch(e){}} currentWindow=null; }
+function spotifyTarget(raw){
+  const s=raw.trim();
+  if(/^spotify:track:[A-Za-z0-9]+$/.test(s)) return 'https://open.spotify.com/track/'+s.split(':').pop();
+  try{
+    const u=new URL(s);
+    if(u.hostname.endsWith('spotify.com')) return s;
+  }catch(e){}
+  return null;
+}
+async function onScan(decoded){
+  if(!scanning)return;
+  scanning=false;
+  try{await scanner.stop();}catch(e){}
+  document.getElementById('reader').style.display='none';
+  const target=spotifyTarget(decoded);
+  if(!target){msg.textContent='Das ist kein Spotify-Track-Link. Bitte eine deiner Songkarten scannen.';setStatus('BEREIT');return;}
+  stopPrevious();
+  // Open immediately in the user gesture flow as far as browser policies allow.
+  currentWindow=window.open(target,'_blank');
+  if(!currentWindow){msg.textContent='Pop-up blockiert. Bitte Pop-ups erlauben und erneut scannen.';}
+  else {msg.textContent='Song geöffnet. Falls Spotify nicht automatisch startet, einmal auf „Play“ tippen.';}
+  hint.textContent='MUSIK AN · KEINE LÖSUNG ANGEZEIGT';
+  setStatus('SONG GESTARTET');
+}
+async function startScan(){
+  msg.textContent='Kamera wird gestartet …';
+  if(!window.Html5Qrcode){msg.textContent='Scanner-Bibliothek konnte nicht geladen werden. Internetverbindung prüfen.';return;}
+  document.getElementById('reader').style.display='block';
+  try{
+    if(!scanner) scanner=new Html5Qrcode('reader');
+    scanning=true; setStatus('SCANNT');
+    await scanner.start({facingMode:'environment'},{fps:10,qrbox:{width:245,height:245}},onScan,()=>{});
+    msg.textContent='QR-Code in den Rahmen halten.';
+  }catch(e){scanning=false;setStatus('BEREIT');msg.textContent='Kamera nicht verfügbar. Bitte Kamerazugriff erlauben und die Seite über HTTPS öffnen.';}
+}
+document.getElementById('scanBtn').addEventListener('click',startScan);
+document.getElementById('stopBtn').addEventListener('click',()=>{stopPrevious();setStatus('GESTOPPT');msg.textContent='Wiedergabe-Fenster geschlossen. Beim nächsten Scan geht es weiter.';hint.textContent='BEREIT FÜR DIE NÄCHSTE RUNDE';});
+document.getElementById('fileBtn').addEventListener('click',()=>document.getElementById('fileInput').click());
+document.getElementById('fileInput').addEventListener('change',async e=>{
+ const f=e.target.files[0];if(!f)return;
+ try{const q=new Html5Qrcode('reader');const decoded=await q.scanFile(f,true);await onScan(decoded);}
+ catch(err){msg.textContent='QR-Code konnte im Bild nicht gelesen werden.';}
+ e.target.value='';
+});
+</script>
+</body></html>
